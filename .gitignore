@@ -1,3 +1,4 @@
 starter/readdata
 *.o
 src/tsne_omp
+src/tsne_cilk
