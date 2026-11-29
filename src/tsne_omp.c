@@ -89,6 +89,7 @@ long find(const graph_t *W, long j, long i) {
 }
 
 /* Phases 3-4: quadtree, Barnes-Hut */
+int L;                      /* depth */
 double  box_x, box_y, side; /* bounding square: corner and side length */
 long   *cnt;                /* number of points in each cell */
 double *cmx, *cmy;          /* center of mass of each cell */
