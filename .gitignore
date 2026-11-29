@@ -3,3 +3,4 @@ starter/readdata
 src/tsne_omp
 src/tsne_cilk
 src/tsne_pthreads
+src/tsne_seq
