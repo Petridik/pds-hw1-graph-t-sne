@@ -9,16 +9,18 @@ import csv
 import glob
 import os
 import statistics
-import matplotlib
 from collections import defaultdict
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-PHASES = ["P", "attraction", "tree", "walk"]
-NAMES = {"P": "P", "attraction": "attraction", "tree": "tree", "walk": "walk (Barnes-Hut)", "total": "total"}
-COLORS = {"P": "tab:blue", "attraction": "tab:orange", "tree": "tab:gray", "walk": "tab:green",
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # run from the repo root
+
+PHASES = ["P", "attraction", "tree", "mass", "walk"]
+NAMES = {"P": "P", "attraction": "attraction", "tree": "tree (sort)", "mass": "centers\nof mass",
+         "walk": "walk (Barnes-Hut)", "total": "total"}
+COLORS = {"P": "tab:blue", "attraction": "tab:orange", "tree": "tab:gray", "mass": "tab:brown", "walk": "tab:green",
           "total": "black", "omp": "tab:blue", "cilk": "tab:red", "pthreads": "tab:purple"}
 GRAPHS = {"k49_norm_10NN": "k49_norm_10NN", "com-Amazon": "com-Amazon", "coPapersDBLP": "coPapersDBLP"}
 OUT = "results/figures"
@@ -145,7 +147,7 @@ for ax, g in zip(axes, ["k49_norm_10NN", "com-Amazon"]):
         Ls = sorted(L for (mm, v, gg, t, L) in lsweep if mm == m and gg == g)
         if not Ls:
             continue
-        ys = [lsweep[(m, "seq", g, 1, L)]["tree"] + lsweep[(m, "seq", g, 1, L)]["walk"] for L in Ls]
+        ys = [sum(lsweep[(m, "seq", g, 1, L)][p] for p in ["tree", "mass", "walk"]) for L in Ls]
         ax.plot(Ls, ys, "o-", color=c, label=label)
         best = Ls[ys.index(min(ys))]
         ax.plot([best], [min(ys)], "*", ms=14, color=c)
@@ -154,7 +156,7 @@ for ax, g in zip(axes, ["k49_norm_10NN", "com-Amazon"]):
     ax.set_title(g)
     ax.grid(alpha=0.3, which="both")
     ax.legend(fontsize=8)
-axes[0].set_ylabel("tree + walk, sequential (s, log scale)")
+axes[0].set_ylabel("tree + mass + walk, sequential (s, log scale)")
 fig.suptitle("Choosing the tree depth (star = fastest)")
 fig.tight_layout()
 fig.savefig(f"{OUT}/4-tree-depth.png", dpi=160)

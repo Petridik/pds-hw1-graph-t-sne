@@ -89,11 +89,11 @@ long find(const graph_t *W, long j, long i) {
 }
 
 /* Phases 3-4: quadtree, Barnes-Hut */
-int     L;                  /* depth */
 double  box_x, box_y, side; /* bounding square: corner and side length */
 long   *cnt;                /* number of points in each cell */
 double *cmx, *cmy;          /* center of mass of each cell */
 long   *start, *perm;       /* leaf c holds points perm[start[c] .. start[c+1]-1] */
+double  t_sorted;           /* time when the points are sorted into leaves */
 
 long off(int l) {
     return ((1L << (2 * l)) - 1) / 3;
@@ -157,6 +157,8 @@ void build_tree(const double *Y, long n) {
     }
     free(pos);
     free(leaf);
+
+    t_sorted = now();
 
     /* leaves: count and center of mass */
     #pragma omp parallel for schedule(dynamic, 256)
@@ -344,8 +346,8 @@ int main(int argc, char **argv) {
         eb = fmax(eb, fabs(beta[i] - R.beta[i]));
     }
     printf("%s: n = %ld, nnz = %ld, L = %d, threads = %d\n", argv[1], n, nnz, L, omp_get_max_threads());
-    printf("  time  P %.4f s, attraction %.4f s, tree %.4f s, walk %.4f s\n",
-           t1 - t0, t2 - t1, t3 - t2, t4 - t3);
+    printf("  time  P %.4f s, attraction %.4f s, tree %.4f s, mass %.4f s, walk %.4f s\n",
+           t1 - t0, t2 - t1, t_sorted - t2, t3 - t_sorted, t4 - t3);
     printf("  error beta %.2e, Fattr %.2e, Frep %.2e, Z %.2e\n", eb,
            relerr(Fattr, R.Fattr, 2 * n), relerr(Frep, R.Frep, 2 * n), fabs(Z - R.Z) / R.Z);
 

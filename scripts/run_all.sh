@@ -2,7 +2,7 @@
 # run_all.sh -- build the four versions and time them; works on Linux and macOS.
 #
 # Run from the repo root:
-#   MACHINE=codespace-16 bash scripts/run_all.sh
+#   MACHINE=codespace-2 bash scripts/run_all.sh
 #   MACHINE=mac-m2       bash scripts/run_all.sh
 #
 # Options (environment variables):
@@ -12,6 +12,8 @@
 #   REPS      repetitions of each run           (default: 5)
 #   COOLDOWN  seconds of pause between runs     (default: 0 on Linux, 2 on macOS)
 #   LSWEEP    1 = also sweep the tree depth L   (default: 1)
+#   SAVE      1 = save beta, Fattr, Frep, Z of the sequential version
+#               to results/output                (default: 1)
 #
 # Output in results/$MACHINE/: timings.csv, lsweep.csv, machine.txt
 set -e
@@ -80,21 +82,21 @@ cd ..
 cat "$OUT/machine.txt"
 
 # ---------- one run -> one CSV line ----------
-# The program prints:  time  P a s, attraction b s, tree c s, walk d s
+# The program prints:  time  P a s, attraction b s, tree c s, mass d s, walk e s
 #                      error beta e, Fattr f, Frep g, Z h
 #                      direct O(n^2): x s, ...   (k49 only)
 run() {   # version graph threads rep L
     local v=$1 g=$2 t=$3 r=$4 L=$5 out
     out=$(OMP_NUM_THREADS=$t CILK_NWORKERS=$t NTHREADS=$t ./src/tsne_$v data/$g $L)
     echo "$out" | awk -v m="$MACHINE" -v v="$v" -v g="$g" -v t="$t" -v r="$r" -v L="$L" '
-        $1 == "time"   { P = $3; A = $6; T = $9; W = $12 }
+        $1 == "time"   { P = $3; A = $6; T = $9; M = $12; W = $15 }
         $1 == "error"  { gsub(",", ""); eb = $3; ea = $5; er = $7; ez = $9 }
         $1 == "direct" { D = $3 }
-        END { printf "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n",
-                     m, v, g, t, r, L, P, A, T, W, (D == "" ? "" : D), eb, ea, er, ez }'
+        END { printf "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n",
+                     m, v, g, t, r, L, P, A, T, M, W, (D == "" ? "" : D), eb, ea, er, ez }'
     sleep "$COOLDOWN"
 }
-HEADER="machine,version,graph,threads,rep,L,P,attraction,tree,walk,direct,err_beta,err_Fattr,err_Frep,err_Z"
+HEADER="machine,version,graph,threads,rep,L,P,attraction,tree,mass,walk,direct,err_beta,err_Fattr,err_Frep,err_Z"
 
 # ---------- tree depth sweep (sequential; not on DBLP, which we predict first) ----------
 if [ "$LSWEEP" = 1 ]; then
@@ -123,4 +125,10 @@ for g in $GRAPHS; do
         done
     done
 done
-echo "== done: $OUT"
+# ---------- save beta, Fattr, Frep, Z (sequential version) ----------
+if [ "${SAVE:-1}" = 1 ]; then
+    for g in $GRAPHS; do
+        OUTDIR=results/output ./src/tsne_seq data/$g > /dev/null
+    done
+fi
+echo "== done: $OUT (results of the sequential version in results/output)"

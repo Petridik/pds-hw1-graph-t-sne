@@ -21,7 +21,7 @@ void add(void *left, void *right) {
     *(double *)left += *(double *)right;
 }
 
-/* Phase 1: P */
+/* ========================= Phase 1: P ========================= */
 
 /* Fill p[] with p_{j|i} = (w_j / wmax)^beta / sum, return the entropy. */
 double entropy(const double *w, int d, double wmax, double beta, double *p) {
@@ -98,12 +98,18 @@ long find(const graph_t *W, long j, long i) {
     return lo;
 }
 
-/* Phases 3-4: quadtree, Barnes-Hut */
+/* ================== Phases 3-4: quadtree, Barnes-Hut ==================
+ * The bounding square is split into 2^L x 2^L leaves. Level l has 4^l cells.
+ * Cells are numbered in Morton (Z) order, so the 4 children of cell c at
+ * level l are cells 4c, 4c+1, 4c+2, 4c+3 at level l+1.
+ * All levels are stored one after the other: cell c of level l is at
+ * index off(l) + c, where off(l) = (4^l - 1) / 3. */
 int     L;                  /* depth */
 double  box_x, box_y, side; /* bounding square: corner and side length */
 long   *cnt;                /* number of points in each cell */
 double *cmx, *cmy;          /* center of mass of each cell */
 long   *start, *perm;       /* leaf c holds points perm[start[c] .. start[c+1]-1] */
+double  t_sorted;           /* time when the points are sorted into leaves */
 
 long off(int l) {
     return ((1L << (2 * l)) - 1) / 3;
@@ -165,6 +171,8 @@ void build_tree(const double *Y, long n) {
     free(pos);
     free(leaf);
 
+    t_sorted = now();
+
     /* leaves: count and center of mass */
     cilk_for (long c = 0; c < nleaves; c++) {
         long id = off(L) + c;
@@ -196,6 +204,9 @@ void build_tree(const double *Y, long n) {
         }
     }
 }
+
+/* Barnes-Hut walk for point i, starting at cell c of level l.
+ * Adds to *z the sum of (1+d^2)^-1 and to (*fx,*fy) the sum of (1+d^2)^-2 (y_i - y_j). */
 void walk(const double *Y, long i, int l, long c, double theta,
           double *z, double *fx, double *fy) {
     long id = off(l) + c;
@@ -270,7 +281,7 @@ double relerr(const double *x, const double *xref, long len) {
     return e / m;
 }
 
-/* main */
+/* ============================ main ============================ */
 
 int main(int argc, char **argv) {
     graph_t W; state_t S; ref_t R;
@@ -348,8 +359,8 @@ int main(int argc, char **argv) {
         eb = fmax(eb, fabs(beta[i] - R.beta[i]));
     }
     printf("%s: n = %ld, nnz = %ld, L = %d, workers = %d\n", argv[1], n, nnz, L, __cilkrts_get_nworkers());
-    printf("  time  P %.4f s, attraction %.4f s, tree %.4f s, walk %.4f s\n",
-           t1 - t0, t2 - t1, t3 - t2, t4 - t3);
+    printf("  time  P %.4f s, attraction %.4f s, tree %.4f s, mass %.4f s, walk %.4f s\n",
+           t1 - t0, t2 - t1, t_sorted - t2, t3 - t_sorted, t4 - t3);
     printf("  error beta %.2e, Fattr %.2e, Frep %.2e, Z %.2e\n", eb,
            relerr(Fattr, R.Fattr, 2 * n), relerr(Frep, R.Frep, 2 * n), fabs(Z - R.Z) / R.Z);
 

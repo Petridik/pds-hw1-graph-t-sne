@@ -1,5 +1,8 @@
 #include "data.h"
 #include <math.h>
+#include <matio.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -87,12 +90,13 @@ long find(const graph_t *W, long j, long i) {
     return lo;
 }
 
-/* Phases 2-4: quadtree, Barnes-Hut */
+/* Phases 3-4: quadtree, Barnes-Hut */
 int     L;                  /* depth */
 double  box_x, box_y, side; /* bounding square: corner and side length */
 long   *cnt;                /* number of points in each cell */
 double *cmx, *cmy;          /* center of mass of each cell */
 long   *start, *perm;       /* leaf c holds points perm[start[c] .. start[c+1]-1] */
+double  t_sorted;           /* time when the points are sorted into leaves */
 
 long off(int l) {
     return ((1L << (2 * l)) - 1) / 3;
@@ -152,6 +156,8 @@ void build_tree(const double *Y, long n) {
     free(pos);
     free(leaf);
 
+    t_sorted = now();
+
     /* leaves: count and center of mass */
     for (long c = 0; c < nleaves; c++) {
         long id = off(L) + c;
@@ -182,6 +188,8 @@ void build_tree(const double *Y, long n) {
     }
 }
 
+/* Barnes-Hut walk for point i, starting at cell c of level l.
+ * Adds to *z the sum of (1+d^2)^-1 and to (*fx,*fy) the sum of (1+d^2)^-2 (y_i - y_j). */
 void walk(const double *Y, long i, int l, long c, double theta,
           double *z, double *fx, double *fy) {
     long id = off(l) + c;
@@ -253,7 +261,40 @@ double relerr(const double *x, const double *xref, long len) {
     return e / m;
 }
 
+/* Saving the results */
+
+/* One r x c array of doubles into the open .mat file. */
+void put(mat_t *f, const char *name, size_t r, size_t c, double *x) {
+    size_t dims[2] = {r, c};
+    matvar_t *v = Mat_VarCreate(name, MAT_C_DOUBLE, MAT_T_DOUBLE, 2, dims, x, MAT_F_DONT_COPY_DATA);
+    Mat_VarWrite(f, v, MAT_COMPRESSION_ZLIB);
+    Mat_VarFree(v);
+}
+
+/* Write beta, Fattr, Frep, Z to <dir>/<graph>-result.mat, with the same
+ * names and shapes as the reference file <graph>-ref.mat. */
+void save_result(const char *dir, const char *graph, long n,
+                 double *beta, double *Fattr, double *Frep, double Z) {
+    const char *name = strrchr(graph, '/');
+    name = name ? name + 1 : graph;
+    char path[4096];
+    snprintf(path, sizeof path, "%s/%s-result.mat", dir, name);
+    mkdir(dir, 0755);
+    mat_t *f = Mat_CreateVer(path, NULL, MAT_FT_MAT73);
+    if (!f) {
+        fprintf(stderr, "cannot create %s\n", path);
+        return;
+    }
+    put(f, "beta", n, 1, beta);
+    put(f, "Fattr", 2, n, Fattr);
+    put(f, "Frep", 2, n, Frep);
+    put(f, "Z", 1, 1, &Z);
+    Mat_Close(f);
+    printf("  saved %s\n", path);
+}
+
 /* main */
+
 int main(int argc, char **argv) {
     graph_t W; state_t S; ref_t R;
     if (argc < 2 || read_graph(argv[1], &W) || read_state(argv[1], &S) || read_ref(argv[1], &R)) {
@@ -329,8 +370,8 @@ int main(int argc, char **argv) {
         eb = fmax(eb, fabs(beta[i] - R.beta[i]));
     }
     printf("%s: n = %ld, nnz = %ld, L = %d\n", argv[1], n, nnz, L);
-    printf("  time  P %.4f s, attraction %.4f s, tree %.4f s, walk %.4f s\n",
-           t1 - t0, t2 - t1, t3 - t2, t4 - t3);
+    printf("  time  P %.4f s, attraction %.4f s, tree %.4f s, mass %.4f s, walk %.4f s\n",
+           t1 - t0, t2 - t1, t_sorted - t2, t3 - t_sorted, t4 - t3);
     printf("  error beta %.2e, Fattr %.2e, Frep %.2e, Z %.2e\n", eb,
            relerr(Fattr, R.Fattr, 2 * n), relerr(Frep, R.Frep, 2 * n), fabs(Z - R.Z) / R.Z);
 
@@ -342,6 +383,10 @@ int main(int argc, char **argv) {
         double t6 = now();
         printf("  direct O(n^2): %.4f s, error Frep %.2e, Z %.2e\n", t6 - t5,
                relerr(Fd, R.Frep, 2 * n), fabs(Zd - R.Z) / R.Z);
+    }
+    /* ---- Save the results, if asked ---- */
+    if (getenv("OUTDIR")) {
+        save_result(getenv("OUTDIR"), argv[1], n, beta, Fattr, Frep, Z);
     }
     printf("\n");
     return 0;
