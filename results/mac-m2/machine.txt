@@ -1,0 +1,11 @@
+machine: mac-m2
+Κυρ 29 Νοε 2026 03:11:48 EET
+ProductName:		macOS
+ProductVersion:		26.6
+BuildVersion:		25G72
+Apple M2
+performance cores: 4
+efficiency cores:  4
+memory: 8 GB
+gcc:   gcc-16 (Homebrew GCC 16.2.0) 16.2.0
+clang: clang version 19.1.7 (https://github.com/OpenCilk/opencilk-project cd8ccfc1fd8293654dde7bf26657f08f89c7e54b)
